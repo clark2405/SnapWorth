@@ -131,6 +131,7 @@ function Shell() {
               <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
               <Stack.Screen name="(auth)/login" options={{ animation: 'fade' }} />
               <Stack.Screen name="(auth)/signup" options={{ animation: 'fade' }} />
+              <Stack.Screen name="(auth)/verify-email" options={{ animation: 'fade' }} />
               <Stack.Screen name="(tabs)" options={{ animation: 'fade', gestureEnabled: false }} />
               <Stack.Screen name="capture" options={{ presentation: 'fullScreenModal' }} />
               {/* The snap's answer: a sheet over the frozen camera, half height first. */}
