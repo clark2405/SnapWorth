@@ -1,6 +1,7 @@
+import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 
-import { useSession } from '../session';
+import { useHoldAccountResume, useSession } from '../session';
 
 /**
  * For the log in and sign up screens, which have nothing to offer someone who already has an
@@ -13,13 +14,19 @@ import { useSession } from '../session';
  */
 export function useLeaveWhenSignedIn(leave: () => void) {
   const { status } = useSession();
+  // While this screen is up, what the person was doing waits; it resumes once the screen closes.
+  useHoldAccountResume();
   const triedHere = useRef(false);
   const latestLeave = useRef(leave);
   latestLeave.current = leave;
 
+  // Only while this screen is the one in view. A password-reset link signs the person in on the
+  // new-password screen opened over this one; leaving then would carry them off to the Feed before
+  // they could choose a password. Come back to this screen still signed in, and it leaves then.
+  const focused = useIsFocused();
   useEffect(() => {
-    if (status === 'member' && !triedHere.current) latestLeave.current();
-  }, [status]);
+    if (focused && status === 'member' && !triedHere.current) latestLeave.current();
+  }, [focused, status]);
 
   return useCallback(
     <Args extends unknown[], Result>(attempt: (...args: Args) => Result) =>

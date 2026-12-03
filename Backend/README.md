@@ -134,6 +134,28 @@ This smoke test exercises pricing logic and the Gemini API; it does not test dep
 Supabase authentication. Actual private photos should not be used in development because
 Google's unpaid API terms permit product-improvement use of inputs and outputs.
 
+## Email codes: signing up and resetting a password
+
+Both emails carry a 6-digit code the phone app asks for: a new account enters it to finish signing
+up, and a forgotten password is reset with it (the reset email keeps a link too, for another
+device). The emails are designed in the app's look: `supabase/templates/confirm-signup.html` and
+`supabase/templates/reset-password.html`. In the Supabase dashboard:
+
+1. **Authentication → Emails → SMTP Settings**: set up a sender (Resend, Brevo, Postmark…).
+   Supabase's built-in sender only reaches the project team's own addresses, and only a few emails
+   an hour for the whole project: past that it refuses (`over_email_send_rate_limit`) and the app
+   says to wait. With your own sender, raise the limit under **Authentication → Rate Limits**.
+2. **Authentication → Emails → Templates**: paste each file's HTML into its template, with
+   subjects "Your SnapWorth code" (Confirm signup) and "Your SnapWorth reset code" (Reset
+   password).
+3. **Authentication → Sign In / Providers → Email**: turn on **Confirm email** for sign-up codes.
+
+The app's side: `VerifyEmailView` and `features/auth/email-code.ts`. Logging in to an account that
+never entered its sign-up code sends a fresh one and asks for it. With **Confirm email** off,
+accounts are signed in at once. Google sign-in never asks for a code: Google has already confirmed
+the address. Sign-up, log in and reset also catch common email typos (`gmail.con`, `gmial.com`)
+and offer the fix.
+
 ## Deleting an account
 
 `supabase/functions/delete-account/` is what Profile → Delete account calls. It checks the

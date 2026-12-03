@@ -14,11 +14,15 @@ import {
   completeAuthFromUrl,
   isSupabaseConfigured,
   missingFromAuthInput,
+  needsEmailCode,
+  resendEmailCode,
+  verifyEmailCode,
   performAppleAuth,
   performAuth,
   performGoogleAuth,
   useLeaveWhenSignedIn,
   type AuthInput,
+  type VerifyCodeOutcome,
 } from '@snapworth/shared/features/auth';
 import { useSession, type SessionUser } from '@snapworth/shared/features/session';
 
@@ -47,6 +51,13 @@ export function useSignIn() {
     if (returning && router.canGoBack()) router.back();
     else router.replace('/feed');
   });
+
+  /** The code screen, in place of this one, keeping where to go afterwards. */
+  const toCode = (email: string) =>
+    router.replace({
+      pathname: '/verify-email',
+      params: { email: email.trim(), ...(returning ? { return: '1' } : {}) },
+    });
 
   const enter = (userData?: SessionUser | null) => {
     startSession(userData);
@@ -83,14 +94,22 @@ export function useSignIn() {
     const failed = input.mode === 'signup' ? 'Signup Failed' : 'Login Failed';
     try {
       const { data, error } = await performAuth(input);
+      if (error && input.mode === 'login' && needsEmailCode(error)) {
+        // Signed up but never entered the code: send a fresh one and ask for it.
+        cancelHandoff();
+        await resendEmailCode(input.email);
+        toCode(input.email);
+        return;
+      }
       if (error) {
         cancelHandoff();
         Alert.alert(failed, error.message);
         return;
       }
       if (input.mode === 'signup' && !data.session) {
+        // Email confirmation is on: Supabase has emailed a code, asked for on the next screen.
         cancelHandoff();
-        Alert.alert('Check your email', 'We sent you a confirmation link to finish signing up.');
+        toCode(input.email);
         return;
       }
       setHandoffName(firstNameOf(data.user?.user_metadata?.full_name));
@@ -194,6 +213,17 @@ export function useSignIn() {
     }
   });
 
+  // The code from the email: once it checks out the person is signed in, and goes on as from
+  // any other sign-in.
+  const verifyCode = signingIn(async (email: string, code: string): Promise<VerifyCodeOutcome> => {
+    const outcome = await verifyEmailCode(email, code);
+    if (outcome.kind !== 'verified') return outcome;
+    const name = firstNameOf(outcome.user.user_metadata?.full_name);
+    await closeIntoTag({ stamp: 'WELCOME', name });
+    enter(outcome.user);
+    return outcome;
+  });
+
   const close = returning && router.canGoBack() ? () => router.back() : undefined;
 
   return {
@@ -201,6 +231,10 @@ export function useSignIn() {
     google,
     apple: appleSignInAvailable && configured ? apple : undefined,
     forgotPassword: () => router.push('/reset-password'),
+    verifyCode,
+    resendCode: resendEmailCode,
+    changeEmail: () =>
+      router.replace({ pathname: '/signup', params: returning ? { return: '1' } : {} }),
     close,
   };
 }

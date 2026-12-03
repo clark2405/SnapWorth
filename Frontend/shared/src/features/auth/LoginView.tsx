@@ -28,6 +28,7 @@ import {
   useWideLayout,
 } from '../../design';
 import { useBrowseOnly } from '../session/browse-only';
+import { looksLikeEmail, suggestEmailFix } from './email-typos';
 import { minimumPasswordLength } from './password-reset';
 
 export type AuthMode = 'login' | 'signup';
@@ -41,7 +42,6 @@ export interface AuthInput {
 }
 
 /** A shape check only (something, an @, a dot after it); the server decides whether it exists. */
-const looksLikeEmail = (value: string) => /^\S+@\S+\.\S+$/.test(value.trim());
 
 export interface LoginViewProps {
   readonly initialMode?: AuthMode;
@@ -129,6 +129,9 @@ export function LoginView({
   const [submitting, setSubmitting] = useState(false);
   // What's wrong with the form, said on the screen: an alert box does nothing on the web.
   const [problem, setProblem] = useState<string | null>(null);
+  // A likely typo in the email ("gmail.con"), offered as a fix before anything is sent.
+  const [suggestion, setSuggestion] = useState<string | null>(null);
+  const [keepTyped, setKeepTyped] = useState(false);
 
   const text = forModerators ? moderatorCopy : copy[mode];
   // On a wide window the colour block and the form sit side by side, so it all fits at once.
@@ -147,8 +150,14 @@ export function LoginView({
       setProblem(found);
       return;
     }
+    const fix = keepTyped ? null : suggestEmailFix(email);
+    if (fix) {
+      setSuggestion(fix);
+      return;
+    }
 
     setProblem(null);
+    setSuggestion(null);
     setSubmitting(true);
     setTimeout(() => {
       setSubmitting(false);
@@ -160,6 +169,12 @@ export function LoginView({
   const edit = (set: (value: string) => void) => (value: string) => {
     set(value);
     setProblem(null);
+  };
+  const editEmail = (value: string) => {
+    setEmail(value);
+    setProblem(null);
+    setSuggestion(null);
+    setKeepTyped(false);
   };
 
   const continueWithGoogle = () =>
@@ -259,7 +274,7 @@ export function LoginView({
                   <Field label="Email">
                     <TextField
                       value={email}
-                      onChangeText={edit(setEmail)}
+                      onChangeText={editEmail}
                       placeholder="you@example.com"
                       autoCapitalize="none"
                       autoComplete="email"
@@ -376,6 +391,33 @@ export function LoginView({
               </SWText>
             ) : null}
 
+            {suggestion ? (
+              <View style={styles.suggestion} accessibilityLiveRegion="polite">
+                <SWText variant="bodySmall" tone="textSecondary">
+                  {`Did you mean ${suggestion}?`}
+                </SWText>
+                <View style={styles.suggestionActions}>
+                  <Button
+                    label="Use it"
+                    size="small"
+                    onPress={() => {
+                      setEmail(suggestion);
+                      setSuggestion(null);
+                    }}
+                  />
+                  <Button
+                    label="Keep what I typed"
+                    variant="tertiary"
+                    size="small"
+                    onPress={() => {
+                      setKeepTyped(true);
+                      setSuggestion(null);
+                    }}
+                  />
+                </View>
+              </View>
+            ) : null}
+
             <Button label={text.submit} variant="secondary" loading={submitting} onPress={submit} />
           </Surface>
         </Reveal>
@@ -385,6 +427,14 @@ export function LoginView({
 }
 
 const stylesFor = themedStyles((colors) => ({
+  suggestion: {
+    gap: tokens.spacing[2],
+  },
+  suggestionActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: tokens.spacing[2],
+  },
   content: {
     paddingTop: tokens.spacing[2],
   },

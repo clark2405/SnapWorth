@@ -132,6 +132,8 @@ interface SessionContextValue {
   readonly requireAccount: (intent: AccountIntent, action?: () => void) => void;
   readonly createAccount: () => void;
   readonly signIn: () => void;
+  /** Registers an open log in or sign up screen; returns its release, called as it closes. */
+  readonly holdResume: () => () => void;
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -146,6 +148,20 @@ export function SessionProvider({ onCreateAccount, onSignIn, children }: Session
   );
   const [user, setUser] = useState<SessionUser | null>(null);
   const [asking, setAsking] = useState<AccountIntent | null>(null);
+  // How many log in / sign up screens are open. What a guest was doing resumes only once they've
+  // all closed: resumed while one is still up (its welcome animation can outlast any fixed wait),
+  // the action lands on top of it, and the screen's own "go back" then closes the action instead,
+  // leaving the sign-in screen showing.
+  const [accountScreens, setAccountScreens] = useState(0);
+  const holdResume = useCallback(() => {
+    setAccountScreens((count) => count + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      setAccountScreens((count) => count - 1);
+    };
+  }, []);
 
   // The action that prompted the sheet, kept so it can finish once the person has an account.
   const pending = useRef<(() => void) | null>(null);
@@ -206,13 +222,17 @@ export function SessionProvider({ onCreateAccount, onSignIn, children }: Session
   }, []);
 
   useEffect(() => {
-    if (status !== 'member' || !resume.current) return;
+    if (status !== 'member' || !resume.current || accountScreens > 0) return;
     const action = resume.current;
-    resume.current = null;
-    // Let the account screen close first, so the action lands on the screen it came from.
-    const timer = setTimeout(action, 450);
+    // The account screen has closed; give its closing a moment, so the action lands on the screen
+    // it came from.
+    const timer = setTimeout(() => {
+      if (resume.current !== action) return;
+      resume.current = null;
+      action();
+    }, 450);
     return () => clearTimeout(timer);
-  }, [status]);
+  }, [accountScreens, status]);
 
   const requireAccount = useCallback(
     (intent: AccountIntent, action?: () => void) => {
@@ -272,8 +292,9 @@ export function SessionProvider({ onCreateAccount, onSignIn, children }: Session
       requireAccount,
       createAccount: onCreateAccount,
       signIn: onSignIn,
+      holdResume,
     }),
-    [onCreateAccount, onSignIn, requireAccount, status, user],
+    [holdResume, onCreateAccount, onSignIn, requireAccount, status, user],
   );
 
   const copy = asking ? accountIntentCopy[asking] : null;
@@ -313,6 +334,16 @@ export function SessionProvider({ onCreateAccount, onSignIn, children }: Session
       </Sheet>
     </SessionContext.Provider>
   );
+}
+
+/**
+ * For log in and sign up screens: while one is open, what the person was doing before they were
+ * asked for an account waits, and resumes once the screen has closed.
+ */
+export function useHoldAccountResume() {
+  const context = useContext(SessionContext);
+  const hold = context?.holdResume;
+  useEffect(() => hold?.(), [hold]);
 }
 
 function useSessionContext(): SessionContextValue {
