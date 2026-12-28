@@ -14,16 +14,18 @@ export const newPasswordPath = 'new-password';
 export const minimumPasswordLength = 8;
 
 /**
- * How asking for a reset link went: `sent` (or as good as: see below), `failed` when the request
- * never got through, `unavailable` when this build has no Supabase project to ask.
+ * How asking for a reset link went: `sent`, `too-soon` when Supabase is refusing to send more email
+ * for now, `failed` when the request never got through, `unavailable` when this build has no
+ * Supabase project to ask.
  */
-export type ResetLinkOutcome = 'sent' | 'failed' | 'unavailable';
+export type ResetLinkOutcome = 'sent' | 'too-soon' | 'failed' | 'unavailable';
 
 /**
  * Asks Supabase to email a reset link. The answer is the same whether or not the email has an
- * account: Supabase itself replies alike for both, and a rate limit is only ever reached by an
- * address it has been sending to, so a limit is reported as sent too (the earlier link still
- * works) rather than give the account away.
+ * account: Supabase itself replies alike for both. A rate limit is said plainly: it was reported
+ * as sent before, so people waited for an email that was never coming. Supabase's built-in sender
+ * allows only a few emails an hour for the whole project, so the limit says nothing about whether
+ * this address has an account.
  */
 export async function requestPasswordReset(
   email: string,
@@ -32,7 +34,8 @@ export async function requestPasswordReset(
   if (!isSupabaseConfigured()) return 'unavailable';
   try {
     const { error } = await getSupabase().auth.resetPasswordForEmail(email, { redirectTo });
-    if (!error || isRateLimit(error)) return 'sent';
+    if (!error) return 'sent';
+    if (isRateLimit(error)) return 'too-soon';
     return 'failed';
   } catch {
     return 'failed';

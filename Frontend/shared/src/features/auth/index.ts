@@ -7,3 +7,5 @@ export * from './authApi';
 export * from './password-reset';
 export * from './submit-auth';
 export * from './use-leave-when-signed-in';
+export * from './VerifyEmailView';
+export * from './email-code';

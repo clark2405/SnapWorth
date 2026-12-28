@@ -34,13 +34,13 @@ describe('requestPasswordReset', () => {
     });
   });
 
-  it('reports a rate limit as sent, since only an address with an account reaches one', async () => {
+  it('says plainly when Supabase is refusing to send more email for now', async () => {
     mockAuth.resetPasswordForEmail.mockResolvedValue({
       data: null,
       error: apiError(429, 'over_email_send_rate_limit'),
     });
 
-    await expect(requestPasswordReset('ana@example.com', 'x')).resolves.toBe('sent');
+    await expect(requestPasswordReset('ana@example.com', 'x')).resolves.toBe('too-soon');
   });
 
   it('says the request failed when it never got through', async () => {

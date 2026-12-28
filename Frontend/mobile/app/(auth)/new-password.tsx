@@ -1,15 +1,19 @@
 import * as Linking from 'expo-linking';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { NewPasswordView, saveNewPassword, useRecoveryLink } from '@snapworth/shared/features/auth';
 
 /**
- * Where a password-reset email's link opens the app. The router keeps only the path, so the
+ * Where a password-reset email's link opens the app, and where its code leads. The router keeps only the path, so the
  * tokens on the link are read from the link itself.
  */
 export default function NewPasswordRoute() {
   const router = useRouter();
-  const { status, retry } = useRecoveryLink(Linking.useLinkingURL());
+  // Reached from the reset code, the code has already signed the person in: there's no link to
+  // read (and the link that opened the app, if any, is an old one).
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const linkingUrl = Linking.useLinkingURL();
+  const { status, retry } = useRecoveryLink(from === 'code' ? null : linkingUrl);
 
   return (
     <NewPasswordView
